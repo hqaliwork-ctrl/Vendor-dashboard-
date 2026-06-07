@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vendor Visit Dashboard - Hasan Al-Kannan</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; height: 100vh; overflow: hidden; }
+#sidebar { width: 380px; min-width: 380px; background: #fff; border-right: 2px solid #e0e0e0; display: flex; flex-direction: column; overflow: hidden; z-index: 1000; }
+#sidebar-header { padding: 16px; background: linear-gradient(135deg, #ff5a00, #c62828); color: #fff; }
+#sidebar-header h1 { font-size: 18px; margin-bottom: 4px; }
+#sidebar-header p { font-size: 12px; opacity: 0.85; }
+#stats { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; padding: 12px 16px; background: #f5f7fa; border-bottom: 1px solid #e0e0e0; }
+.stat-card { text-align: center; padding: 8px 4px; border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.stat-card .number { font-size: 22px; font-weight: 700; }
+.stat-card .label { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+.stat-total .number { color: #ff5a00; }
+.stat-visited .number { color: #0f9d58; }
+.stat-not .number { color: #ea4335; }
+.stat-pct .number { color: #f9ab00; }
+#progress-bar-container { padding: 0 16px 8px; background: #f5f7fa; border-bottom: 1px solid #e0e0e0; }
+#progress-bar { height: 6px; background: #e0e0e0; border-radius: 3px; overflow: hidden; }
+#progress-fill { height: 100%; background: linear-gradient(90deg, #0f9d58, #34a853); border-radius: 3px; transition: width 0.3s ease; }
+#filters { padding: 12px 16px; border-bottom: 1px solid #e0e0e0; display: flex; flex-direction: column; gap: 8px; }
+#search-input { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; outline: none; }
+#search-input:focus { border-color: #ff5a00; box-shadow: 0 0 0 2px rgba(255,90,0,0.2); }
+.filter-row { display: flex; gap: 8px; }
+.filter-row select { flex: 1; padding: 6px 8px; border: 1px solid #ddd; border-radius: 6px; font-size: 12px; background: #fff; cursor: pointer; }
+#btn-row { display: flex; gap: 8px; }
+.btn { flex: 1; padding: 7px 12px; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.btn-export { background: #ff5a00; color: #fff; }
+.btn-export:hover { background: #e04e00; }
+.btn-reset { background: #f1f3f4; color: #333; }
+.btn-reset:hover { background: #e0e0e0; }
+.btn-mark-all { background: #0f9d58; color: #fff; }
+.btn-mark-all:hover { background: #0b8043; }
+.btn-unmark-all { background: #ea4335; color: #fff; }
+.btn-unmark-all:hover { background: #c5221f; }
+#zone-breakdown { padding: 8px 16px; border-bottom: 1px solid #e0e0e0; max-height: 110px; overflow-y: auto; }
+#zone-breakdown h3 { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+.zone-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px; cursor: pointer; }
+.zone-row:hover { color: #ff5a00; }
+.zone-row .zone-name { font-weight: 500; }
+.zone-row .zone-stats { color: #888; }
+.zone-row .zone-stats .visited-count { color: #0f9d58; font-weight: 600; }
+#vendor-list-container { flex: 1; overflow-y: auto; padding: 0; }
+#vendor-list-header { padding: 8px 16px; background: #f5f7fa; border-bottom: 1px solid #e0e0e0; font-size: 12px; color: #666; display: flex; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+.vendor-item { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid #f0f0f0; cursor: pointer; transition: background 0.15s; }
+.vendor-item:hover { background: #f5f7fa; }
+.vendor-item.visited { background: #e6f4ea; }
+.vendor-checkbox { width: 20px; height: 20px; border-radius: 4px; border: 2px solid #ccc; margin-right: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; transition: all 0.2s; }
+.vendor-item.visited .vendor-checkbox { background: #0f9d58; border-color: #0f9d58; }
+.vendor-checkbox::after { content: ''; display: none; width: 6px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); margin-top: -2px; }
+.vendor-item.visited .vendor-checkbox::after { display: block; }
+.vendor-info { flex: 1; min-width: 0; }
+.vendor-name { font-size: 13px; font-weight: 600; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vendor-meta { font-size: 11px; color: #888; margin-top: 2px; }
+.vendor-meta span { margin-right: 8px; }
+.vendor-visit-date { font-size: 10px; color: #0f9d58; font-weight: 500; }
+.zombie-tag { display: inline-block; font-size: 9px; font-weight: 700; background: #6a1b9a; color: #fff; padding: 1px 6px; border-radius: 4px; margin-top: 3px; letter-spacing: 0.3px; }
+.vendor-id-badge { font-size: 10px; background: #f1f3f4; color: #666; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; margin-left: 8px; font-family: monospace; }
+#map-container { flex: 1; position: relative; }
+#map { width: 100%; height: 100%; }
+#toggle-sidebar { position: absolute; top: 10px; left: 10px; z-index: 1001; background: #fff; border: 2px solid rgba(0,0,0,0.2); border-radius: 4px; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; display: none; }
+.vendor-popup { min-width: 220px; }
+.vendor-popup h3 { font-size: 14px; margin-bottom: 6px; color: #333; }
+.vendor-popup .popup-detail { font-size: 12px; color: #666; margin: 3px 0; }
+.vendor-popup .popup-detail strong { color: #333; }
+.vendor-popup .popup-btn { display: block; width: 100%; margin-top: 10px; padding: 8px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.popup-btn-visit { background: #0f9d58; color: #fff; }
+.popup-btn-visit:hover { background: #0b8043; }
+.popup-btn-unvisit { background: #ea4335; color: #fff; }
+.popup-btn-unvisit:hover { background: #c5221f; }
+@media (max-width: 768px) { #sidebar { width: 100%; min-width: 100%; position: absolute; left: -100%; transition: left 0.3s; z-index: 2000; height: 100%; } #sidebar.open { left: 0; } #toggle-sidebar { display: flex; } }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #aaa; }
+</style>
+</head>
+<body>
+<div id="sidebar">
+  <div id="sidebar-header"><h1>Vendor Visit Dashboard</h1><p>Hasan Al-Kannan &middot; talabat &middot; Basra</p></div>
+  <div id="stats">
+    <div class="stat-card stat-total"><div class="number" id="stat-total">0</div><div class="label">Total</div></div>
+    <div class="stat-card stat-visited"><div class="number" id="stat-visited">0</div><div class="label">Visited</div></div>
+    <div class="stat-card stat-not"><div class="number" id="stat-not">0</div><div class="label">Remaining</div></div>
+    <div class="stat-card stat-pct"><div class="number" id="stat-pct">0%</div><div class="label">Progress</div></div>
+  </div>
+  <div id="progress-bar-container"><div id="progress-bar"><div id="progress-fill" style="width:0%"></div></div></div>
+  <div id="filters">
+    <input type="text" id="search-input" placeholder="Search name, GRID or Backend ID...">
+    <div class="filter-row"><select id="filter-zone"><option value="">All Zones</option></select><select id="filter-chain"><option value="">All Chains</option></select></div>
+    <div class="filter-row"><select id="filter-status"><option value="">All Status</option><option value="visited">Visited</option><option value="not-visited">Not Visited</option></select><select id="filter-zombie"><option value="">All Vendors</option><option value="zombie">Zombie Only</option><option value="non-zombie">Non-Zombie</option></select></div>
+    <div id="btn-row"><button class="btn btn-export" onclick="exportCSV()">Export CSV</button><button class="btn btn-reset" onclick="resetFilters()">Reset</button></div>
+    <div id="btn-row"><button class="btn btn-mark-all" onclick="markAllFiltered(true)">Mark Filtered</button><button class="btn btn-unmark-all" onclick="markAllFiltered(false)">Unmark Filtered</button></div>
+  </div>
+  <div id="zone-breakdown"><h3>Zone Breakdown</h3><div id="zone-list"></div></div>
+  <div id="vendor-list-container"><div id="vendor-list-header"><span id="showing-count">Showing 0 vendors</span><span>Click to locate on map</span></div><div id="vendor-list"></div></div>
+</div>
+<div id="map-container"><button id="toggle-sidebar" onclick="toggleSidebar()">&#9776;</button><div id="map"></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+const RAW_VENDORS=[
+{"grid":"HASPGP","id":717607,"name":"5grills","chainId":670242,"lat":30.496088,"lng":47.7866331},
+{"grid":"HAPH2S","id":716247,"name":"Abu Mariam chicken","chainId":669342,"lat":30.506605000000004,"lng":47.83592300000001},
+{"grid":"HAPYKT","id":716543,"name":"Heros Burger","chainId":669558,"lat":30.518607,"lng":47.815991},
+{"grid":"HAT3W2","id":716425,"name":"Miami Restaurant and Cafe","chainId":669463,"lat":30.5032955,"lng":47.8358517},
+{"grid":"HAT8PQ","id":716575,"name":"Zayoon Abu Al Kass","chainId":669577,"lat":30.5437957,"lng":47.8037871},
+{"grid":"HAPDLJ","id":716459,"name":"Diet Time","chainId":669486,"lat":30.51695692576798,"lng":47.82222774947064},
+{"grid":"HAPH55","id":716352,"name":"Tooky Crepe","chainId":669407,"lat":30.535787164459247,"lng":47.80765015512225},
+{"grid":"HAPDZD","id":716524,"name":"Dar Jayed","chainId":669541,"lat":30.516887720851468,"lng":47.83021081598},
+{"grid":"HAPY65","id":716465,"name":"Qasr Shireen","chainId":669492,"lat":30.503743292560902,"lng":47.83260247707853},
+{"grid":"HAPYH4","id":716469,"name":"Broccoli","chainId":669495,"lat":30.519815328168573,"lng":47.81995444834402},
+{"grid":"HASP6M","id":718792,"name":"Italian Pizza and Burger","chainId":670945,"lat":30.505179699999996,"lng":47.8364719},
+{"grid":"HAPZKW","id":716473,"name":"Bayt Al Mandi Restaurant","chainId":669499,"lat":30.5033588,"lng":47.83555040000001},
+{"grid":"HAPY0I","id":716518,"name":"Dose Cafe","chainId":669535,"lat":30.50169,"lng":47.83839709999999},
+{"grid":"4C0I3P","id":716349,"name":"Bon Coffee","chainId":669404,"lat":30.502580609057695,"lng":47.83507520486947},
+{"grid":"HANZVF","id":721955,"name":"Khwater Restaurant","chainId":672843,"lat":30.541595063849538,"lng":47.80544853309249},
+{"grid":"HAN5PP","id":719022,"name":"Mandi Al Fakher","chainId":671076,"lat":30.499958,"lng":47.8302},
+{"grid":"HAM0DV","id":727647,"name":"Tomour Al Hameed","chainId":676167,"lat":30.49197029999999,"lng":47.8502379},
+{"grid":"4CCF2F","id":727066,"name":"Nasim Lebanon, hey al khaleej","chainId":674970,"lat":30.49611743371617,"lng":47.78773983259902},
+{"grid":"HAVW9H","id":730872,"name":"Al Basha Cake","chainId":678042,"lat":30.526409199999996,"lng":47.84900320000001},
+{"grid":"HANGED","id":719041,"name":"Kass Salwan","chainId":671085,"lat":30.4994571,"lng":47.8264512},
+{"grid":"HA0FBF","id":723482,"name":"Abu Mohammed Grills","chainId":673801,"lat":30.494485095404897,"lng":47.78455942017092},
+{"grid":"4CYMEQ","id":720636,"name":"Juicy Chicken","chainId":672109,"lat":30.51279519607892,"lng":47.82738097876438},
+{"grid":"4CY30P","id":718678,"name":"Maarad Tourshi Al Mathaq, Al Junaina","chainId":670855,"lat":30.5401202,"lng":47.7976711},
+{"grid":"HAU819","id":719920,"name":"Znoud Al Sitt Al Helwani","chainId":671650,"lat":30.507698281466435,"lng":47.837014888663774},
+{"grid":"HAYIS2","id":722057,"name":"Dolma Soft","chainId":672916,"lat":30.505330844679523,"lng":47.82291034276279},
+{"grid":"HAFR9W","id":724560,"name":"Al Amery Kitchen w Mandi","chainId":674402,"lat":30.50252005033813,"lng":47.82505265699366},
+{"grid":"HACGMK","id":724997,"name":"Koushari Al Basha","chainId":674650,"lat":30.4691864527683,"lng":47.78910856676564},
+{"grid":"HACHP7","id":725207,"name":"Al Mustafa Grills","chainId":674788,"lat":30.494752760969536,"lng":47.819965276775534},
+{"grid":"HAC9AH","id":726007,"name":"Jabalia Restaurant","chainId":675264,"lat":30.49571391472972,"lng":47.786826514298895},
+{"grid":"HA09AJ","id":721198,"name":"Qasr shireen2","chainId":672438,"lat":30.5380567560864,"lng":47.806342444128866},
+{"grid":"HAULJ3","id":720102,"name":"Al shrouk Appetizers","chainId":671782,"lat":30.51004469374776,"lng":47.84689273955228},
+{"grid":"HAUIT6","id":721401,"name":"Padisah","chainId":672541,"lat":30.541965655766987,"lng":47.8060567339256},
+{"grid":"HAUI7J","id":721588,"name":"Al Baron Restaurant","chainId":672658,"lat":30.527469399423403,"lng":47.802966388134344},
+{"grid":"HAJFBR","id":723046,"name":"De' One Restaurant","chainId":673550,"lat":30.541171000000002,"lng":47.805496100000006},
+{"grid":"HAJFE5","id":723043,"name":"Shemam Restaurant","chainId":673547,"lat":30.5011825,"lng":47.83285020000001},
+{"grid":"HA5OV8","id":723330,"name":"Canary Fresh Refreshments","chainId":673720,"lat":30.503185939553394,"lng":47.830142134983895},
+{"grid":"HACDJN","id":725009,"name":"Makoulat Mario","chainId":674660,"lat":30.5208192,"lng":47.7920084},
+{"grid":"4COM8J","id":725022,"name":"Mario Pastries","chainId":674670,"lat":30.52087530598107,"lng":47.79197549419021},
+{"grid":"4COM8O","id":725024,"name":"Mario Pastries, Al Mutyhaa","chainId":674670,"lat":30.48959258649012,"lng":47.82626701852418},
+{"grid":"HACH5T","id":725216,"name":"Pizza Family","chainId":674794,"lat":30.479183553970568,"lng":47.868547064052954},
+{"grid":"4CCO99","id":727680,"name":"Tomour Al Hameed, Shanshal Mall","chainId":676167,"lat":30.49988211752422,"lng":47.83384503135227},
+{"grid":"4CCO9I","id":727681,"name":"Tomour Al Hameed, Al Jazayer","chainId":676167,"lat":30.505098847485936,"lng":47.82818349140166},
+{"grid":"HAFL5D","id":724092,"name":"Al amani Refreshments","chainId":674129,"lat":30.520821468494354,"lng":47.81910166188547},
+{"grid":"HAFJRV","id":724415,"name":"Chocolate bar","chainId":674313,"lat":30.5410133761743,"lng":47.80524427672116},
+{"grid":"HAF7JU","id":725858,"name":"Qema Najafiya Kitchen","chainId":675184,"lat":30.550650340978464,"lng":47.78361246949994},
+{"grid":"HACHOB","id":725353,"name":"Amperag Restaurant","chainId":674890,"lat":30.509167786626158,"lng":47.84768868100201},
+{"grid":"HACPOB","id":725497,"name":"Nasim Lebanon","chainId":674970,"lat":30.520503385738397,"lng":47.80202714477426},
+{"grid":"HACPO2","id":725461,"name":"Bakdash ice cream","chainId":674944,"lat":30.513344344871356,"lng":47.794652894816245},
+{"grid":"HACF9Z","id":725863,"name":"Al Mathaq Pizza 4","chainId":675186,"lat":30.54690649332748,"lng":47.780290261827396},
+{"grid":"HAVC71","id":731341,"name":"Rose Mary","chainId":678326,"lat":30.5514473365933,"lng":47.78427206122934},
+{"grid":"HA2U17","id":729259,"name":"har bhar snack","chainId":677086,"lat":30.54597666127217,"lng":47.78114642090812},
+{"grid":"HA2YDF","id":730088,"name":"Baskuta sweets","chainId":677606,"lat":30.5413967065156,"lng":47.77332556246192},
+{"grid":"HAXB6O","id":731413,"name":"Rizzo Al Qibla","chainId":678380,"lat":30.46377155604798,"lng":47.810029672635444},
+{"grid":"HAVWUP","id":730624,"name":"Jouz w Louz Refreshment","chainId":677877,"lat":30.466295780972015,"lng":47.77996828802987},
+{"grid":"HAVR76","id":730603,"name":"Nafas Kitchen","chainId":677865,"lat":30.505704237525123,"lng":47.76354811451763},
+{"grid":"HAXGUX","id":732176,"name":"Qimah Najafiyah Kitchen","chainId":678829,"lat":30.520943100000004,"lng":47.832781600000004},
+{"grid":"HAX8AF","id":732179,"name":"Al Zahraa Bakery and Pastries","chainId":678831,"lat":30.468706164704347,"lng":47.8930764053865},
+{"grid":"HAXWH3","id":732141,"name":"Haraat Snack","chainId":678807,"lat":30.53942309857495,"lng":47.81246404167448},
+{"grid":"HAXY12","id":732258,"name":"Oxygen Restaurant","chainId":678896,"lat":30.497827234354126,"lng":47.82435085644377},
+{"grid":"HAXV6T","id":733338,"name":"Abu Ibrahim For Masgouf and Mandi","chainId":679474,"lat":30.472887000000004,"lng":47.882698000000005},
+{"grid":"HAQAV5","id":733592,"name":"Al Sindbad Kitchen","chainId":679640,"lat":30.590470728580165,"lng":47.79316089320483},
+{"grid":"HAQOZT","id":734030,"name":"Mandi Dakhoon Al Yemen","chainId":679842,"lat":30.473575,"lng":47.8801631},
+{"grid":"HA1WL5","id":734755,"name":"Home Bakery","chainId":680253,"lat":30.503974224733692,"lng":47.83231755497368},
+{"grid":"HA1WWW","id":737488,"name":"Al Hasoon Restaurant and Gardens","chainId":681806,"lat":30.515537799999997,"lng":47.8126724},
+{"grid":"HA1V0I","id":736053,"name":"Fadak bakery","chainId":680968,"lat":30.504639199999996,"lng":47.8221066},
+{"grid":"HA9VFU","id":736426,"name":"Healthy Kitchen","chainId":681192,"lat":30.52453714248177,"lng":47.80949688643597},
+{"grid":"HAI0VO","id":736962,"name":"Mohammed Salim Grills","chainId":681498,"lat":30.508279699999996,"lng":47.8278145},
+{"grid":"HAI09H","id":736930,"name":"Blabel Lebanon, Abi Al Khaseeb","chainId":681476,"lat":30.481742816755652,"lng":47.862856040241944},
+{"grid":"HA9ZYB","id":736989,"name":"Fresh Time Cake and refreshments","chainId":681511,"lat":30.528300000000005,"lng":47.8169},
+{"grid":"HAIMAC","id":737302,"name":"Hungry Restaurant","chainId":681721,"lat":30.541171000000002,"lng":47.805496100000006},
+{"grid":"HR4SFR","id":739375,"name":"Manaqish Beirut","chainId":682956,"lat":30.421954699999997,"lng":47.7844935},
+{"grid":"4CX454","id":739480,"name":"Manaqish Beirut, Al Narjis","chainId":682956,"lat":30.537482555296606,"lng":47.87864387485491},
+{"grid":"HR3AXN","id":740866,"name":"Nitrogen","chainId":683807,"lat":30.510256575510326,"lng":47.83316793878816},
+{"grid":"HRDD7F","id":740825,"name":"pizza Tweety1","chainId":683779,"lat":30.524459534894167,"lng":47.82758440943874},
+{"grid":"HRDLPN","id":741401,"name":"Hajj Zabala refreshments","chainId":684148,"lat":30.523032970420942,"lng":47.80700870105041},
+{"grid":"HREN4U","id":742167,"name":"makulat zaetar","chainId":684610,"lat":30.459598237791553,"lng":47.78345885868136},
+{"grid":"HR8MRR","id":744407,"name":"Mandi Hadramout Al yemeni","chainId":685910,"lat":30.50473222895225,"lng":47.83362906063917},
+{"grid":"4C19H8","id":745291,"name":"360 Restaurant, al twesa","chainId":686372,"lat":30.51634804681245,"lng":47.81352051681901},
+{"grid":"HRLY5Y","id":747466,"name":"Chef Rawaa Kitchen","chainId":687719,"lat":30.457368900000002,"lng":47.808561},
+{"grid":"HRKA4E","id":750396,"name":"Al Etimad Restaurant","chainId":689393,"lat":30.533292830688715,"lng":47.8569332814824},
+{"grid":"HRKQN5","id":750392,"name":"chocleta ic cream","chainId":689391,"lat":30.519321367120998,"lng":47.82019461511113},
+{"grid":"HRZ37K","id":750851,"name":"You can cafe","chainId":689655,"lat":30.51229551978482,"lng":47.84487908863167},
+{"grid":"HRZQ3Z","id":751423,"name":"koko","chainId":689979,"lat":30.468923285819734,"lng":47.80901144884165},
+{"grid":"HRRUOY","id":752536,"name":"koke","chainId":690675,"lat":30.528146346540243,"lng":47.813843299178004},
+{"grid":"HRRF3C","id":753471,"name":"Al waleemah","chainId":691111,"lat":30.544842157661343,"lng":47.79852261272251},
+{"grid":"4M45O4","id":753457,"name":"falafel al qamshly, aljubila","chainId":691096,"lat":30.5371645,"lng":47.7978869},
+{"grid":"4M45OG","id":754144,"name":"olive cafe","chainId":691458,"lat":30.475953904976723,"lng":47.81371870520619},
+{"grid":"HRPS8I","id":753869,"name":"Waraq Enab Resturant","chainId":691297,"lat":30.500826521801695,"lng":47.84299934776906},
+{"grid":"HR0WOZ","id":759445,"name":"Baklava Inn","chainId":694674,"lat":30.538783081696852,"lng":47.80520072706831},
+{"grid":"HR0W5M","id":762485,"name":"Sheriny cake","chainId":696610,"lat":30.534232999999997,"lng":47.809868},
+{"grid":"HR0WCF","id":756853,"name":"Fouad Restaurant","chainId":693095,"lat":30.395807792215468,"lng":47.69208068299554},
+{"grid":"HR0W2T","id":757728,"name":"Kitchen Zman Awl","chainId":693608,"lat":30.39342708552855,"lng":47.71257780182398},
+{"grid":"HR0AH6","id":757770,"name":"Al saleh sweets","chainId":693635,"lat":30.39549037790544,"lng":47.705597370522845},
+{"grid":"HR0A6U","id":758018,"name":"Nutella ice cream","chainId":693764,"lat":30.40222553356977,"lng":47.71260685360829},
+{"grid":"HR0AM9","id":758447,"name":"Cookies ice cream","chainId":694036,"lat":30.395835369956714,"lng":47.7118995426008},
+{"grid":"HR0AQQ","id":758403,"name":"kaek cafe","chainId":694003,"lat":30.399306738829644,"lng":47.71403933509956},
+{"grid":"HR0AII","id":756836,"name":"Kass Albasha","chainId":693085,"lat":30.395588856925958,"lng":47.70588306697522},
+{"grid":"HR0Q3J","id":759443,"name":"Barista cake and ice cream","chainId":694672,"lat":30.4993603,"lng":47.84642120000001},
+{"grid":"HR0QWJ","id":757381,"name":"Prego","chainId":693392,"lat":30.41878521737554,"lng":47.78348886068852},
+{"grid":"HRFSVU","id":759446,"name":"Lamtna","chainId":694675,"lat":30.382209777832,"lng":47.7248840332031},
+{"grid":"HRCK1A","id":759442,"name":"Froj And Saj Al sheikh","chainId":694671,"lat":30.39548333060808,"lng":47.70774593047557},
+{"grid":"HRCP5D","id":759913,"name":"Next level","chainId":694922,"lat":30.50139099999999,"lng":47.8380893},
+{"grid":"HRCPJI","id":760254,"name":"Mathaq cafe","chainId":695133,"lat":30.39597785769915,"lng":47.70914122994629},
+{"grid":"HRMY1G","id":760295,"name":"Abu Al Ashtar kitchen","chainId":695165,"lat":30.495835464570167,"lng":47.78489673152473},
+{"grid":"HRM2FA","id":760400,"name":"Faleh Abu Al Anba, Al Zubair","chainId":695237,"lat":30.39693278508723,"lng":47.70958474211148},
+{"grid":"HR2822","id":766610,"name":"White Cafe","chainId":699261,"lat":30.524053003730344,"lng":47.80859422293401},
+{"grid":"HRVI3P","id":763093,"name":"Sheriny cake , AL zubair","chainId":696992,"lat":30.38821955400041,"lng":47.71439961138425},
+{"grid":"HRXBZR","id":763278,"name":"Hussein Al Awad","chainId":697124,"lat":30.4866085,"lng":47.8516756},
+{"grid":"HRXBNZ","id":764500,"name":"Snack Zone","chainId":697939,"lat":30.537766583329514,"lng":47.76558569778807},
+{"grid":"4M8JBR","id":764171,"name":"Znoud Al Sitt Al Helwani, At Tannumah","chainId":671650,"lat":30.5881404876709,"lng":47.791046142578104},
+{"grid":"HRXQXO","id":764379,"name":"Iraqi House Kitchen","chainId":697868,"lat":30.385670980727568,"lng":47.717059838268234},
+{"grid":"HRQBU0","id":767120,"name":"Mustafa Al Zarkani Restaurant","chainId":699569,"lat":30.3853875597566,"lng":47.715122791811034},
+{"grid":"HRQOC4","id":766530,"name":"nakhah","chainId":699203,"lat":30.519484786104094,"lng":47.837152488263975},
+{"grid":"HRQ1DR","id":766527,"name":"Mama Ishtirali","chainId":699200,"lat":30.549502721109807,"lng":47.769285059213146},
+{"grid":"HPBXK4","id":767097,"name":"Zadi kitchen","chainId":699559,"lat":30.53732432111548,"lng":47.79186115560393},
+{"grid":"HPBXHU","id":766718,"name":"Miskovna","chainId":699333,"lat":30.524526596069297,"lng":47.809638977050795},
+{"grid":"HP4TFF","id":769277,"name":"NooK","chainId":701006,"lat":30.509265132228887,"lng":47.833007205557244},
+{"grid":"HP4CXI","id":767552,"name":"Ahla Farooj","chainId":699859,"lat":30.50475235555439,"lng":47.8336119757495},
+{"grid":"HPDN18","id":773118,"name":"Al Yousif Bakery","chainId":703238,"lat":30.50803917285481,"lng":47.84130366899825},
+{"grid":"HPE8JN","id":769279,"name":"Square ice cream","chainId":701008,"lat":30.535853258041783,"lng":47.859798714536},
+{"grid":"HPE6ZF","id":769339,"name":"Abu Mustafa Restaurant","chainId":701059,"lat":30.390106622782707,"lng":47.70215465360772},
+{"grid":"HPEMGV","id":769290,"name":"Rubuwaa Al yaman Kitchen","chainId":701016,"lat":30.38711225720919,"lng":47.718527597782085},
+{"grid":"HPGYWD","id":769786,"name":"Rakya","chainId":701305,"lat":30.499513294045506,"lng":47.79911720588272},
+{"grid":"HP8JBG","id":770066,"name":"Al Ghadeer Kitchen","chainId":701454,"lat":30.51739434685083,"lng":47.868398666416645},
+{"grid":"HPHCMI","id":772735,"name":"Ibn Al ajram","chainId":703015,"lat":30.505649496538638,"lng":47.77846308244724},
+{"grid":"HPHCC1","id":772611,"name":"Al malik Al hadrami","chainId":702947,"lat":30.390869767016028,"lng":47.71432514011248},
+{"grid":"HPHCV0","id":772629,"name":"protein","chainId":702952,"lat":30.515439535197704,"lng":47.837459563159925},
+{"grid":"HPHMEH","id":772677,"name":"Saj Lebanon","chainId":702984,"lat":30.51903453568849,"lng":47.82736654538646},
+{"grid":"HPLFL0","id":773112,"name":"Kahina","chainId":703233,"lat":30.556410586251733,"lng":47.78535031025988},
+{"grid":"HPLF8T","id":772671,"name":"Hamur AL diyra","chainId":702978,"lat":30.513265,"lng":47.815858},
+{"grid":"HPKOMH","id":774433,"name":"Fakhar w Hatab","chainId":704020,"lat":30.5072687355892,"lng":47.83594716171847},
+{"grid":"HPKVMM","id":773215,"name":"Helem","chainId":703287,"lat":30.508993899999997,"lng":47.836323400000005},
+{"grid":"HPKV7Q","id":773236,"name":"Dream pizza","chainId":703304,"lat":30.50896960719054,"lng":47.8363546613862},
+{"grid":"HPRK8M","id":774404,"name":"pizza time","chainId":704000,"lat":30.481838444600072,"lng":47.863047914307266},
+{"grid":"HPPKKS","id":776377,"name":"Ibn Al Sham Restaurant","chainId":705229,"lat":30.50306577660277,"lng":47.800681897786674},
+{"grid":"HPTKZO","id":776571,"name":"Rizona","chainId":705337,"lat":30.516011585224277,"lng":47.81838229886965},
+{"grid":"HPN4GM","id":777390,"name":"Host Cafe","chainId":705852,"lat":30.528202200000003,"lng":47.800483},
+{"grid":"HPN4ZK","id":776656,"name":"Pinkberry","chainId":705403,"lat":30.5211584,"lng":47.8200892},
+{"grid":"HPN4HS","id":776627,"name":"Mahshi Al baghdadi","chainId":705380,"lat":30.503325333824,"lng":47.826985660359945},
+{"grid":"4MNYNS","id":778448,"name":"falafel al qamshly, Al Zubair","chainId":691096,"lat":30.395838600000012,"lng":47.712166599999996},
+{"grid":"4MNYNP","id":778446,"name":"falafel al qamshly, Al Fursi","chainId":691096,"lat":30.510360499999997,"lng":47.83331130000001},
+{"grid":"4MNYNT","id":778447,"name":"falafel al qamshly, At tanummah","chainId":691096,"lat":30.525370499999998,"lng":47.8475904},
+{"grid":"HP0H2X","id":777061,"name":"Abu Kayan Kitchen","chainId":705638,"lat":30.496674000000002,"lng":47.777729},
+{"grid":"HPUZUA","id":777783,"name":"Abu Ali Restaurant","chainId":706123,"lat":30.519838457902416,"lng":47.833422899237654},
+{"grid":"HPJY0V","id":780010,"name":"R1 Cafe","chainId":707593,"lat":30.504901799999995,"lng":47.8307454},
+{"grid":"HP53FN","id":780273,"name":"Italiano Pizza and Juices","chainId":707772,"lat":30.488316,"lng":47.810677000000005},
+{"grid":"HP5DD7","id":779773,"name":"Falafel Ard Lebanon","chainId":707441,"lat":30.395435116537975,"lng":47.707783147726104},
+{"grid":"HP58DS","id":779775,"name":"Umm Muhammad kitchen , Al zuber","chainId":707443,"lat":30.377597833580953,"lng":47.727307970734124},
+{"grid":"HP5LOJ","id":779774,"name":"Mandi Al Maidan","chainId":707442,"lat":30.401911105441535,"lng":47.71091012477345},
+{"grid":"HPFXGW","id":781134,"name":"Al yemeni Kitchen","chainId":708315,"lat":30.46153805706991,"lng":47.792821911577605},
+{"grid":"HPFXAH","id":781441,"name":"Abu Saker Restaurant","chainId":708510,"lat":30.388813,"lng":47.714577},
+{"grid":"HPC7R5","id":781627,"name":"Lotus ice cream","chainId":708632,"lat":30.53989895331474,"lng":47.756328826024934},
+{"grid":"HPMLNO","id":781450,"name":"Abu Rashid Bukhari Kitchen","chainId":708519,"lat":30.489880283183354,"lng":47.826250568078166},
+{"grid":"HP7D6H","id":782121,"name":"Mandi Al hataab","chainId":708936,"lat":30.482717682301786,"lng":47.83008051108269},
+{"grid":"HP7ELQ","id":782780,"name":"kass salwan2","chainId":709350,"lat":30.520327431848212,"lng":47.83736660403437},
+{"grid":"HP71UC","id":782817,"name":"Kubeh Al Kadhimiya","chainId":709371,"lat":30.506175601130202,"lng":47.82745488647323},
+{"grid":"HP2MO8","id":783074,"name":"Kabab Erbil","chainId":709522,"lat":30.50820428557959,"lng":47.83390890307536},
+{"grid":"HPVHIU","id":784210,"name":"Snack Food","chainId":710285,"lat":30.4538975,"lng":47.8059085},
+{"grid":"HPVLH1","id":785079,"name":"Level Burger Fries","chainId":710835,"lat":30.50713024289645,"lng":47.83578653981171},
+{"grid":"HPQGC8","id":784967,"name":"Abu Ali Restaurant","chainId":710751,"lat":30.5140305,"lng":47.771718},
+{"grid":"HPQH0G","id":784958,"name":"Sajjad Abu Al Kass","chainId":710745,"lat":30.385955299999996,"lng":47.7145857},
+{"grid":"HPQNUM","id":785963,"name":"Rizo404","chainId":711411,"lat":30.525901899999997,"lng":47.8484133},
+{"grid":"HTBJRB","id":787339,"name":"Al Saada Restaurant","chainId":712231,"lat":30.507553000000005,"lng":47.77676280000001},
+{"grid":"HTBJUE","id":787284,"name":"Farooj Abo Alabd","chainId":712193,"lat":30.522359100000003,"lng":47.8210312},
+{"grid":"HTBJNP","id":787291,"name":"pachini majid","chainId":712200,"lat":30.5359125,"lng":47.8077344},
+{"grid":"HT4DUO","id":788103,"name":"Mosul Pottery Kitchen","chainId":712659,"lat":30.48858655670388,"lng":47.85062596938097},
+{"grid":"HT4DF5","id":787811,"name":"Lahim bajen alreef","chainId":712508,"lat":30.5406823,"lng":47.80430299999999},
+{"grid":"HPY5DS","id":788105,"name":"Golden Burger","chainId":712660,"lat":30.503545393661575,"lng":47.81851880587586},
+{"grid":"HT480E","id":788151,"name":"Al Saden Restaurant","chainId":712693,"lat":30.508009,"lng":47.8223389},
+{"grid":"HT4P4O","id":788189,"name":"Farahat","chainId":712716,"lat":30.520659000000002,"lng":47.805698},
+{"grid":"HT4PBA","id":788229,"name":"boom burger","chainId":712742,"lat":30.4622844,"lng":47.8031563},
+{"grid":"HT4SCA","id":788589,"name":"Khan Al Basha","chainId":712965,"lat":30.502148300000005,"lng":47.8320222},
+{"grid":"HTD6WV","id":789746,"name":"Beirut Restaurant , Al Zubair","chainId":713660,"lat":30.3921877692063,"lng":47.68800894896315},
+{"grid":"HTDQ3V","id":790066,"name":"Rizo Al Zeitoun","chainId":713851,"lat":30.4696116,"lng":47.8396137},
+{"grid":"HTG4ES","id":791483,"name":"Mustafa Al Hasawi","chainId":714708,"lat":30.492580000000004,"lng":47.816856},
+{"grid":"HTGT5G","id":791969,"name":"3B","chainId":715019,"lat":30.525953800000014,"lng":47.8102882},
+{"grid":"HTGTFA","id":792056,"name":"Rawaq Cafe","chainId":715074,"lat":30.525953800000014,"lng":47.8102882},
+{"grid":"HT8EV5","id":793049,"name":"Masgouf abu jameel","chainId":715658,"lat":30.4934057,"lng":47.818832199999996},
+{"grid":"HT64PO","id":793193,"name":"Abu Hassan Al Zaidawi","chainId":715739,"lat":30.4634265,"lng":47.81189870000001},
+{"grid":"HT64TZ","id":793134,"name":"Znoud Al Sitt Al Helwani","chainId":715701,"lat":30.527133000000003,"lng":47.79951639999999},
+{"grid":"HT6SN2","id":794998,"name":"Pasta Cup","chainId":716676,"lat":30.421923,"lng":47.779591},
+{"grid":"HT6XRB","id":799007,"name":"Tiki Burger","chainId":718994,"lat":30.5207437,"lng":47.8197108},
+{"grid":"HTHE80","id":794320,"name":"Masgouf Al Sidra","chainId":716340,"lat":30.483755399999996,"lng":47.8402408},
+{"grid":"4MCFDF","id":795866,"name":"falafel al qamshly, Abu Al Khasib","chainId":691096,"lat":30.460673900000003,"lng":47.91281},
+{"grid":"HTH52S","id":795636,"name":"Haji Reza Grills","chainId":717036,"lat":30.5057787,"lng":47.83002090000001},
+{"grid":"4MM8KI","id":796089,"name":"Mahshi Al baghdadi, Al Zuber","chainId":705380,"lat":30.3962203,"lng":47.7117268},
+{"grid":"HTLUV8","id":796703,"name":"Olive Restaurant","chainId":717705,"lat":30.476173400000004,"lng":47.8137374},
+{"grid":"HTKNA0","id":797591,"name":"Mandi Yousifan","chainId":718238,"lat":30.466851100000003,"lng":47.8971677},
+{"grid":"HTKNRF","id":798059,"name":"Penguin refreshments","chainId":718499,"lat":30.3858405,"lng":47.7150545},
+{"grid":"HTZW2U","id":798837,"name":"Diwan Al Maqal Restaurant","chainId":718888,"lat":30.5523122,"lng":47.7849363},
+{"grid":"HTWW2R","id":799290,"name":"Mondo","chainId":719192,"lat":30.395158999999996,"lng":47.704019100000004},
+{"grid":"HTWPIU","id":799283,"name":"Baghdad appetizers","chainId":719186,"lat":30.500493000000002,"lng":47.81624000000001},
+{"grid":"HTW05P","id":800545,"name":"Al Chef Rasha Restaurant","chainId":719926,"lat":30.51916199999999,"lng":47.8384142},
+{"grid":"HTW9PN","id":800995,"name":"Fahma W Lahma","chainId":720221,"lat":30.520156600000004,"lng":47.86297400000001},
+{"grid":"HTAZC1","id":804779,"name":"Laban W Kashtuta","chainId":722356,"lat":30.428380965100615,"lng":47.786507384496865},
+{"grid":"HTAAY0","id":800906,"name":"Suiza","chainId":720161,"lat":30.500162971493783,"lng":47.82951875760454},
+{"grid":"HTAACJ","id":800653,"name":"HA","chainId":719993,"lat":30.521717,"lng":47.795581999999996},
+{"grid":"HTAJGP","id":800672,"name":"28 Falafel","chainId":720006,"lat":30.4995304,"lng":47.798354},
+{"grid":"HTA52K","id":800895,"name":"Istanbul restaurant","chainId":720152,"lat":30.534803719970377,"lng":47.846925098502666},
+{"grid":"HTA7GV","id":800924,"name":"Nar w Hatab","chainId":720170,"lat":30.52082800000001,"lng":47.773725},
+{"grid":"HTR9XY","id":802062,"name":"Deko","chainId":720849,"lat":30.523176800000005,"lng":47.7958916},
+{"grid":"HTR9MC","id":802947,"name":"The bridge","chainId":721327,"lat":30.564397599999996,"lng":47.7804667},
+{"grid":"HTPTWR","id":802817,"name":"Al Maeda Kitchen","chainId":721230,"lat":30.5310785,"lng":47.85640519999999},
+{"grid":"HTPTJM","id":802471,"name":"Mandi Al Sayed","chainId":721106,"lat":30.477938,"lng":47.815239},
+{"grid":"HTPF94","id":803092,"name":"Makulat Aanuja","chainId":721429,"lat":30.53390170220178,"lng":47.812572374729925},
+{"grid":"HTPCB9","id":803069,"name":"Al Nawader Kitchen","chainId":721409,"lat":30.464014892587343,"lng":47.8008577469926},
+{"grid":"HTP9IP","id":803227,"name":"Potaita","chainId":721515,"lat":30.537006799999997,"lng":47.7972238},
+{"grid":"HTT4IN","id":803471,"name":"Snack 77","chainId":721660,"lat":30.53477499999999,"lng":47.779549},
+{"grid":"HTTD1Q","id":803505,"name":"The omani kitchen","chainId":721676,"lat":30.3972464159224,"lng":47.70636198960132},
+{"grid":"HTTRAT","id":1000507,"name":"Pizza k.house","chainId":1000347,"lat":30.526358700000003,"lng":47.764084000000004},
+{"grid":"HTSI32","id":805548,"name":"Chicken Dip","chainId":722785,"lat":30.512013500000002,"lng":47.820779},
+{"grid":"HTN4QS","id":1000011,"name":"laffa & rashfa","chainId":1000007,"lat":30.522953,"lng":47.8068919},
+{"grid":"HTNDYN","id":1000586,"name":"Khubayza","chainId":1000415,"lat":30.474263,"lng":47.852951},
+{"grid":"HTNLFW","id":1000090,"name":"Mr Al Comper","chainId":1000063,"lat":30.531761,"lng":47.8681546},
+{"grid":"HTNLYY","id":1000014,"name":"Kabab Al hitab","chainId":1000010,"lat":30.522243700000004,"lng":47.7939857},
+{"grid":"HTNPM9","id":1000519,"name":"Al Mousawi","chainId":1000358,"lat":30.5214166,"lng":47.7926231},
+{"grid":"HTN10F","id":1000528,"name":"Tasty Bites","chainId":1000366,"lat":30.536535077842853,"lng":47.79653274536894},
+{"grid":"HT0EA5","id":1000733,"name":"Pottery kitchen","chainId":1000507,"lat":30.396977599999996,"lng":47.709340600000004}
+];
+// Zombie vendors (flagged by Backend ID)
+const ZOMBIE_IDS = new Set([721588,723043,762485,759446,766718,773118,770066,773112,776627,730872,777061,780010,780273,779774,781441,782121,782780,784210,784967,785963,716425,787291,787811,716575,720636,718792,794320,795636,800653]);
+// Derived fields: zone (geographic) + clean chain name + zombie flag
+function zoneOf(lat){ return lat < 30.43 ? 'Al Zubair' : 'Basra City'; }
+const VENDORS = RAW_VENDORS.map(v => ({...v, zone: zoneOf(v.lat), chainName: v.name.split(',')[0].trim(), zombie: ZOMBIE_IDS.has(v.id)}));
+
+const STORAGE_KEY='hasan-vendor-visits-v1';
+let visitData=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}');
+let markers={};let markerCluster;let map;
+function init(){initMap();initFilters();renderAll();}
+function initMap(){map=L.map('map',{zoomControl:true}).setView([30.50,47.81],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map);markerCluster=L.markerClusterGroup({maxClusterRadius:50,spiderfyOnMaxZoom:true,showCoverageOnHover:false,iconCreateFunction:function(cluster){const children=cluster.getAllChildMarkers();const visitedCount=children.filter(m=>isVisited(m.vendorId)).length;const total=children.length;const pct=Math.round((visitedCount/total)*100);let color='#ea4335';if(pct===100)color='#0f9d58';else if(pct>0)color='#f9ab00';return L.divIcon({html:'<div style="background:'+color+';color:#fff;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3)">'+total+'</div>',className:'',iconSize:[40,40]});}});VENDORS.forEach(v=>{const marker=L.circleMarker([v.lat,v.lng],{radius:8,fillColor:isVisited(v.id)?'#0f9d58':'#ea4335',color:'#fff',weight:2,fillOpacity:0.9});marker.vendorId=v.id;marker.bindPopup(()=>createPopup(v));markers[v.id]=marker;markerCluster.addLayer(marker);});map.addLayer(markerCluster);const bounds=L.latLngBounds(VENDORS.map(v=>[v.lat,v.lng]));map.fitBounds(bounds,{padding:[30,30]});}
+function createPopup(v){const visited=isVisited(v.id);const visitDate=visitData[v.id]?.date||'';return '<div class="vendor-popup"><h3>'+v.name+'</h3><div class="popup-detail"><strong>GRID:</strong> '+v.grid+'</div><div class="popup-detail"><strong>Backend ID:</strong> '+v.id+'</div><div class="popup-detail"><strong>Chain ID:</strong> '+v.chainId+'</div><div class="popup-detail"><strong>Zone:</strong> '+v.zone+'</div>'+(v.zombie?'<div class="popup-detail" style="color:#6a1b9a;font-weight:700">🧟 Zombie Vendor</div>':'')+(visited?'<div class="popup-detail" style="color:#0f9d58;font-weight:600">Visited on '+visitDate+'</div>':'')+'<button class="popup-btn '+(visited?'popup-btn-unvisit':'popup-btn-visit')+'" onclick="toggleVisit('+v.id+')">'+(visited?'Mark as Not Visited':'Mark as Visited')+'</button></div>';}
+function initFilters(){const zones=[...new Set(VENDORS.map(v=>v.zone))].sort();
+// Build chain dropdown grouped by chainId. Detect duplicate display names so they stay distinguishable.
+const chainName={};VENDORS.forEach(v=>{if(!chainName[v.chainId])chainName[v.chainId]=v.chainName;});
+const nameCount={};Object.values(chainName).forEach(n=>{nameCount[n]=(nameCount[n]||0)+1;});
+const chainOptions=Object.entries(chainName).map(([id,n])=>({id,label:nameCount[n]>1?n+' (#'+id+')':n})).sort((a,b)=>a.label.localeCompare(b.label));
+const zs=document.getElementById('filter-zone');zones.forEach(z=>{const o=document.createElement('option');o.value=z;o.textContent=z;zs.appendChild(o);});
+const ch=document.getElementById('filter-chain');chainOptions.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.label;ch.appendChild(o);});
+document.getElementById('search-input').addEventListener('input',renderAll);document.getElementById('filter-zone').addEventListener('change',renderAll);document.getElementById('filter-chain').addEventListener('change',renderAll);document.getElementById('filter-status').addEventListener('change',renderAll);document.getElementById('filter-zombie').addEventListener('change',renderAll);}
+function isVisited(id){return!!visitData[id];}
+function toggleVisit(id){if(isVisited(id)){delete visitData[id];}else{visitData[id]={visited:true,date:new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})};}saveVisits();updateMarker(id);renderAll();}
+function saveVisits(){localStorage.setItem(STORAGE_KEY,JSON.stringify(visitData));}
+function updateMarker(id){const marker=markers[id];if(marker){marker.setStyle({fillColor:isVisited(id)?'#0f9d58':'#ea4335'});const v=VENDORS.find(v=>v.id===id);marker.setPopupContent(createPopup(v));markerCluster.refreshClusters();}}
+function getFilteredVendors(){const search=document.getElementById('search-input').value.toLowerCase();const zone=document.getElementById('filter-zone').value;const chainId=document.getElementById('filter-chain').value;const status=document.getElementById('filter-status').value;const zombie=document.getElementById('filter-zombie').value;return VENDORS.filter(v=>{if(search&&!v.name.toLowerCase().includes(search)&&!String(v.id).includes(search)&&!v.grid.toLowerCase().includes(search))return false;if(zone&&v.zone!==zone)return false;if(chainId&&String(v.chainId)!==chainId)return false;if(status==='visited'&&!isVisited(v.id))return false;if(status==='not-visited'&&isVisited(v.id))return false;if(zombie==='zombie'&&!v.zombie)return false;if(zombie==='non-zombie'&&v.zombie)return false;return true;});}
+function resetFilters(){document.getElementById('search-input').value='';document.getElementById('filter-zone').value='';document.getElementById('filter-chain').value='';document.getElementById('filter-status').value='';document.getElementById('filter-zombie').value='';renderAll();}
+function renderAll(){const filtered=getFilteredVendors();renderStats();renderZoneBreakdown();renderVendorList(filtered);updateMapMarkers(filtered);}
+function renderStats(){const total=VENDORS.length;const visited=VENDORS.filter(v=>isVisited(v.id)).length;const notVisited=total-visited;const pct=total>0?Math.round((visited/total)*100):0;document.getElementById('stat-total').textContent=total;document.getElementById('stat-visited').textContent=visited;document.getElementById('stat-not').textContent=notVisited;document.getElementById('stat-pct').textContent=pct+'%';document.getElementById('progress-fill').style.width=pct+'%';}
+function renderZoneBreakdown(){const zoneData={};VENDORS.forEach(v=>{if(!zoneData[v.zone])zoneData[v.zone]={total:0,visited:0};zoneData[v.zone].total++;if(isVisited(v.id))zoneData[v.zone].visited++;});const zoneList=document.getElementById('zone-list');zoneList.innerHTML=Object.entries(zoneData).sort((a,b)=>b[1].total-a[1].total).map(([zone,data])=>'<div class="zone-row" onclick="document.getElementById(\'filter-zone\').value=\''+zone+'\';renderAll();"><span class="zone-name">'+zone+'</span><span class="zone-stats"><span class="visited-count">'+data.visited+'</span>/'+data.total+'</span></div>').join('');}
+function renderVendorList(filtered){document.getElementById('showing-count').textContent='Showing '+filtered.length+' vendors';const list=document.getElementById('vendor-list');list.innerHTML=filtered.map(v=>{const visited=isVisited(v.id);const visitDate=visitData[v.id]?.date||'';return '<div class="vendor-item '+(visited?'visited':'')+'" data-id="'+v.id+'"><div class="vendor-checkbox" onclick="event.stopPropagation();toggleVisit('+v.id+')"></div><div class="vendor-info" onclick="flyToVendor('+v.id+')"><div class="vendor-name">'+v.name+'</div><div class="vendor-meta"><span>'+v.zone+'</span><span>ID '+v.id+'</span></div>'+(v.zombie?'<span class="zombie-tag">ZOMBIE</span>':'')+(visited?'<div class="vendor-visit-date">Visited '+visitDate+'</div>':'')+'</div><div class="vendor-id-badge">'+v.grid+'</div></div>';}).join('');}
+function updateMapMarkers(filtered){const filteredIds=new Set(filtered.map(v=>v.id));markerCluster.clearLayers();VENDORS.forEach(v=>{if(filteredIds.has(v.id)){markerCluster.addLayer(markers[v.id]);}});}
+function flyToVendor(id){const v=VENDORS.find(v=>v.id===id);if(v){map.setView([v.lat,v.lng],16);setTimeout(()=>{markers[id].openPopup();},300);}}
+function markAllFiltered(asVisited){const filtered=getFilteredVendors();filtered.forEach(v=>{if(asVisited&&!isVisited(v.id)){visitData[v.id]={visited:true,date:new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})};}else if(!asVisited&&isVisited(v.id)){delete visitData[v.id];}});saveVisits();filtered.forEach(v=>{markers[v.id].setStyle({fillColor:isVisited(v.id)?'#0f9d58':'#ea4335'});});markerCluster.refreshClusters();renderAll();}
+function exportCSV(){const rows=[['GRID','Backend ID','Account Name','Chain ID','Zone','Zombie','Latitude','Longitude','Visited','Visit Date']];const filtered=getFilteredVendors();filtered.forEach(v=>{const visited=isVisited(v.id);rows.push([v.grid,v.id,'"'+v.name+'"',v.chainId,v.zone,v.zombie?'Yes':'No',v.lat,v.lng,visited?'Yes':'No',visited?visitData[v.id].date:'']);});const csv=rows.map(r=>r.join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='vendor-visits-'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(url);}
+function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');}
+document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
